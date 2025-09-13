@@ -15,7 +15,7 @@ app_folder: ""                       # optional — folder name under deployment
 # Optional: explicitly set the SSH clone URL for the application repo.
 # If empty, workflow attempts to convert local origin -> SSH automatically.
 # Example: git@github.com:your-org/your-app.git
-app_repo_ssh_url: "git@github.com:theSoberSobber/webhook-test.git"                 # optional override
+app_repo_ssh_url: "git@github.com:theSoberSobber/websocket-test.git"                 # optional override
 
 # List of environment variables this app needs from the envs repo's env_vars/ directory
 # These will be read from envs repo and made available to the workflow
