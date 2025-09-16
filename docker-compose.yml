@@ -4,3 +4,6 @@ services:
     build: .
     ports:
       - "3006:3006"
+    environment:
+      - NODE_ENV=production
+    restart: unless-stopped

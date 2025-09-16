@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>WebSocket Ping Test</title>
+    <style>
+      body { font-family: Arial; padding: 20px; }
+      .container { max-width: 600px; margin: 0 auto; }
+      #log { 
+        height: 400px; 
+        overflow-y: auto; 
+        border: 1px solid #ccc; 
+        padding: 10px; 
+        background: #f5f5f5;
+        font-family: monospace;
+        white-space: pre-wrap;
+      }
+      .controls { margin: 20px 0; }
+      button { padding: 10px 20px; margin-right: 10px; }
+      .status { margin: 10px 0; font-weight: bold; }
+      .connected { color: green; }
+      .disconnected { color: red; }
+      .stats { background: #e8f4f8; padding: 10px; margin: 10px 0; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>WebSocket Ping-Pong Test</h1>
+      <div id="status" class="status disconnected">Disconnected</div>
+      
+      <div class="controls">
+        <button id="connectBtn">Connect</button>
+        <button id="disconnectBtn" disabled>Disconnect</button>
+        <button id="pingBtn" disabled>Send Ping</button>
+        <button id="autoPingBtn" disabled>Auto Ping (1s)</button>
+        <button id="clearBtn">Clear Log</button>
+      </div>
+      
+      <div class="stats">
+        <div>Pings sent: <span id="pingsSent">0</span></div>
+        <div>Pongs received: <span id="pongsReceived">0</span></div>
+        <div>Last RTT: <span id="lastRtt">-</span></div>
+        <div>Avg RTT: <span id="avgRtt">-</span></div>
+      </div>
+      
+      <div id="log"></div>
+    </div>
+    
+    <script>
+      let socket = null;
+      let pingCount = 0;
+      let pongCount = 0;
+      let rttSum = 0;
+      let autoPingInterval = null;
+      let lastPingTime = 0;
+      
+      const status = document.getElementById('status');
+      const log = document.getElementById('log');
+      const connectBtn = document.getElementById('connectBtn');
+      const disconnectBtn = document.getElementById('disconnectBtn');
+      const pingBtn = document.getElementById('pingBtn');
+      const autoPingBtn = document.getElementById('autoPingBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      
+      function addLog(message) {
+        const timestamp = new Date().toLocaleTimeString();
+        log.textContent += `[${timestamp}] ${message}\n`;
+        log.scrollTop = log.scrollHeight;
+      }
+      
+      function updateStats() {
+        document.getElementById('pingsSent').textContent = pingCount;
+        document.getElementById('pongsReceived').textContent = pongCount;
+        document.getElementById('avgRtt').textContent = 
+          pongCount > 0 ? `${(rttSum / pongCount).toFixed(2)}ms` : '-';
+      }
+      
+      function connect() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        socket = new WebSocket(`${protocol}//${window.location.host}`);
+        
+        socket.onopen = function() {
+          status.textContent = 'Connected';
+          status.className = 'status connected';
+          connectBtn.disabled = true;
+          disconnectBtn.disabled = false;
+          pingBtn.disabled = false;
+          autoPingBtn.disabled = false;
+          addLog('WebSocket connected');
+        };
+        
+        socket.onmessage = function(event) {
+          try {
+            const data = JSON.parse(event.data);
+            
+            if (data.type === 'pong') {
+              const rtt = Date.now() - lastPingTime;
+              pongCount++;
+              rttSum += rtt;
+              document.getElementById('lastRtt').textContent = `${rtt}ms`;
+              addLog(`PONG received (RTT: ${rtt}ms)`);
+              updateStats();
+            } else if (data.type === 'welcome') {
+              addLog(`Server: ${data.message}`);
+            } else {
+              addLog(`Received: ${event.data}`);
+            }
+          } catch (e) {
+            // Handle plain text pong
+            if (event.data === 'pong') {
+              const rtt = Date.now() - lastPingTime;
+              pongCount++;
+              rttSum += rtt;
+              document.getElementById('lastRtt').textContent = `${rtt}ms`;
+              addLog(`PONG received (RTT: ${rtt}ms)`);
+              updateStats();
+            } else {
+              addLog(`Received: ${event.data}`);
+            }
+          }
+        };
+        
+        socket.onclose = function() {
+          status.textContent = 'Disconnected';
+          status.className = 'status disconnected';
+          connectBtn.disabled = false;
+          disconnectBtn.disabled = true;
+          pingBtn.disabled = true;
+          autoPingBtn.disabled = true;
+          stopAutoPing();
+          addLog('WebSocket disconnected');
+        };
+        
+        socket.onerror = function(error) {
+          addLog('WebSocket error occurred');
+          console.error('WebSocket error:', error);
+        };
+      }
+      
+      function disconnect() {
+        if (socket) {
+          socket.close();
+          socket = null;
+        }
+      }
+      
+      function sendPing() {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          lastPingTime = Date.now();
+          pingCount++;
+          // Try JSON format first, fallback to plain text
+          socket.send(JSON.stringify({ type: 'ping', timestamp: lastPingTime }));
+          addLog('PING sent');
+          updateStats();
+        }
+      }
+      
+      function startAutoPing() {
+        if (autoPingInterval) return;
+        autoPingInterval = setInterval(sendPing, 1000);
+        autoPingBtn.textContent = 'Stop Auto Ping';
+        addLog('Auto-ping started (1 ping/second)');
+      }
+      
+      function stopAutoPing() {
+        if (autoPingInterval) {
+          clearInterval(autoPingInterval);
+          autoPingInterval = null;
+          autoPingBtn.textContent = 'Auto Ping (1s)';
+          addLog('Auto-ping stopped');
+        }
+      }
+      
+      // Event listeners
+      connectBtn.addEventListener('click', connect);
+      disconnectBtn.addEventListener('click', disconnect);
+      pingBtn.addEventListener('click', sendPing);
+      clearBtn.addEventListener('click', () => {
+        log.textContent = '';
+        pingCount = 0;
+        pongCount = 0;
+        rttSum = 0;
+        updateStats();
+        document.getElementById('lastRtt').textContent = '-';
+      });
+      
+      autoPingBtn.addEventListener('click', () => {
+        if (autoPingInterval) {
+          stopAutoPing();
+        } else {
+          startAutoPing();
+        }
+      });
+      
+      // Auto-connect on page load
+      connect();
+    </script>
+  </body>
+</html>
